@@ -81,6 +81,20 @@ Run the single-pass production wrapper on the resulting task directory:
 
 The wrapper performs one content-generation attempt per pending sample, local validation, quality selection, and Markdown/CSV/JSONL export. Existing response IDs are skipped during resume.
 
+## Hugging Face dataset package
+
+Build a private VideoFolder-style upload directory from approved local clips and generated predictions:
+
+```powershell
+python .\tools\build_hf_dataset_package.py `
+  --clips-root D:\path\to\Mentis\data\real_interaction_clips\clips `
+  --generated-root D:\path\to\Mentis\data\generated\real_interaction_188_v0.3 `
+  --output D:\path\to\mental-vlm-dataset-upload `
+  --repo-id tamako1912sjtu/mental_vlm_dataset
+```
+
+The output directory contains `train/`, `review/`, `annotations/`, `dataset_manifest.json`, and a dataset card. Upload it only to a private Hugging Face dataset repo because the media contains real faces and voices.
+
 ## Training direction
 
 The planned first model is `Qwen/Qwen3-VL-8B-Instruct` with:
