@@ -1,0 +1,33 @@
+model:
+  name_or_path: Qwen/Qwen3-VL-8B-Instruct
+  freeze_vision_encoder: true
+  freeze_vision_projector: true
+
+video:
+  fps: 2
+  min_frames: 4
+  max_frames: 8
+  include_asr_text: true
+
+lora:
+  rank: 8
+  alpha: 16
+  dropout: 0.05
+  target_modules:
+    - language_model.*.q_proj
+    - language_model.*.k_proj
+    - language_model.*.v_proj
+    - language_model.*.o_proj
+
+training:
+  precision: bf16
+  epochs: 1
+  gradient_checkpointing: true
+  save_adapter_only: true
+  # Batch size, learning rate, accumulation, and QLoRA depend on server GPUs.
+
+data:
+  domain_to_general_replay_ratio: "1:1"
+  split_group_keys:
+    - creator_id
+    - bvid

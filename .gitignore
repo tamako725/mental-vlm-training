@@ -1,0 +1,58 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+secrets*.json
+
+# Python and environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest_tmp/
+.test_work/
+.mypy_cache/
+.venv/
+venv/
+conda_env/
+
+# Generated outputs and caches
+outputs/
+logs/
+cache/
+checkpoints/
+wandb/
+runs/
+*.log
+
+# Models and adapters
+models/
+adapters/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.gguf
+
+# Private or large datasets
+data/raw/
+data/private/
+data/real_interaction_clips/
+data/generated/
+data/**/*.mp4
+data/**/*.mkv
+data/**/*.mov
+data/**/*.avi
+data/**/*.wav
+data/**/*.flac
+data/**/*.jsonl
+!data/examples/*.jsonl
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,7 @@
+# Install a CUDA-compatible PyTorch build separately on the training server.
+transformers>=4.57
+accelerate>=1.7
+peft>=0.17
+datasets>=3.6
+trl>=0.19
+qwen-vl-utils[decord]>=0.0.14
