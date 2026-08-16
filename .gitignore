@@ -42,6 +42,8 @@ data/raw/
 data/private/
 data/real_interaction_clips/
 data/generated/
+data/hf_dataset/
+data/training/
 data/**/*.mp4
 data/**/*.mkv
 data/**/*.mov
