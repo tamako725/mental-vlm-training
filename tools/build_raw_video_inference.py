@@ -51,6 +51,7 @@ def build_records(
     manifest: list[dict[str, Any]],
     policies: dict[str, Any],
     context_ratio: float,
+    target_agent: str,
 ) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for row in manifest:
@@ -62,12 +63,13 @@ def build_records(
                 "schema_version": "mental_raw_video_input.v0.1",
                 "sample_id": str(row["clip_id"]),
                 "modality": "video",
-                "target_agent": "all observable humans in the context window",
+                "target_agent": target_agent,
                 "story": {
                     "video": str(row["file"]),
                     "scene_context": (
-                        "Real human interaction footage. Predict every human who is observable "
-                        "in the context window; animals are interaction objects, not human targets."
+                        "Real human interaction footage. Follow target_agent strictly. "
+                        "Children, babies, bystanders, and other family members are interaction objects "
+                        "unless target_agent explicitly includes them."
                     ),
                 },
                 "prediction_boundary": {
@@ -95,12 +97,17 @@ def main() -> None:
         default=DATA_ROOT / "inference" / "v0.1" / "raw_video_inputs.jsonl",
     )
     parser.add_argument("--context-ratio", type=float, default=0.65)
+    parser.add_argument(
+        "--target-agent",
+        default="all observable humans in the context window",
+        help="Natural-language definition of which human target(s) to predict",
+    )
     args = parser.parse_args()
     if not 0.0 < args.context_ratio < 1.0:
         raise SystemExit("--context-ratio must be between 0 and 1")
     manifest = read_jsonl(args.manifest)
     policies = json.loads(args.audio_policy.read_text(encoding="utf-8"))
-    records = build_records(manifest, policies, args.context_ratio)
+    records = build_records(manifest, policies, args.context_ratio, args.target_agent)
     TypeAdapter(list[RawMentalVideoInput]).validate_python(records)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(

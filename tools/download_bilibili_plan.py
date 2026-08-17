@@ -14,6 +14,8 @@ CREATOR_UIDS = {
     "tico": "478406692",
     "mengxiaoxi": "625662374",
     "xiaoxiaoke": "3537113089837303",
+    "xiguaba": "358751284",
+    "yitong": "481631251",
 }
 
 
@@ -81,7 +83,7 @@ def main() -> None:
             "--concurrent-fragments",
             "1",
             "--http-chunk-size",
-            "512K",
+            "128K",
             "--retries",
             "15",
             "--fragment-retries",

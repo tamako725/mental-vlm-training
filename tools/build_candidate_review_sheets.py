@@ -43,9 +43,14 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--per-sheet", type=int, default=8)
     parser.add_argument("--columns", type=int, default=2)
+    parser.add_argument("--decisions", type=Path)
     args = parser.parse_args()
 
     rows = read_jsonl(args.candidates)
+    if args.decisions:
+        decisions = json.loads(args.decisions.read_text(encoding="utf-8"))
+        approved = {str(value) for value in decisions.get("approved_candidate_ids", [])}
+        rows = [row for row in rows if str(row["candidate_id"]) in approved]
     root = args.candidates.parent
     args.output_dir.mkdir(parents=True, exist_ok=True)
     by_creator: dict[str, list[dict[str, Any]]] = defaultdict(list)

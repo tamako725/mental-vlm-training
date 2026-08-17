@@ -45,22 +45,40 @@ def main() -> None:
     parser.add_argument("--per-tico", type=int, default=24)
     parser.add_argument("--per-mengxiaoxi", type=int, default=24)
     parser.add_argument("--per-xiaoxiaoke", type=int, default=12)
+    parser.add_argument("--per-xiguaba", type=int, default=0)
+    parser.add_argument("--per-yitong", type=int, default=0)
     parser.add_argument("--max-sleeping", type=int, default=6)
     parser.add_argument("--max-grooming", type=int, default=5)
+    parser.add_argument("--sort-by", choices=("newest", "shortest"), default="newest")
     args = parser.parse_args()
 
     limits = {
         "tico": args.per_tico,
         "mengxiaoxi": args.per_mengxiaoxi,
         "xiaoxiaoke": args.per_xiaoxiaoke,
+        "xiguaba": args.per_xiguaba,
+        "yitong": args.per_yitong,
     }
     output_rows: list[dict[str, Any]] = []
     for creator, limit in limits.items():
+        if limit <= 0:
+            continue
         rows = read_jsonl(args.discovery_dir / f"{creator}.jsonl")
         existing = {path.stem.split(".", 1)[0] for path in (args.sources_root / creator).glob("*.mp4")}
         selected = 0
         category_counts: dict[str, int] = defaultdict(int)
-        for row in sorted(rows, key=lambda value: (int(value.get("pubdate") or 0), str(value.get("bvid"))), reverse=True):
+        if args.sort_by == "shortest":
+            ordered_rows = sorted(
+                rows,
+                key=lambda value: (float(value.get("duration_sec") or 0.0), -int(value.get("pubdate") or 0)),
+            )
+        else:
+            ordered_rows = sorted(
+                rows,
+                key=lambda value: (int(value.get("pubdate") or 0), str(value.get("bvid"))),
+                reverse=True,
+            )
+        for row in ordered_rows:
             bvid = str(row["bvid"])
             title = str(row.get("title") or "")
             item_category = category(title)

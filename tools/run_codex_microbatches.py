@@ -196,12 +196,16 @@ def main() -> None:
     parser.add_argument("--timeout-seconds", type=int, default=480)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--include-ids", help="Optional JSONL file containing sample_id values to run")
     args = parser.parse_args()
 
     task_root = Path(args.task_directory).resolve()
     responses_path = Path(args.responses).resolve()
     errors_path = responses_path.with_suffix(".errors.jsonl")
     tasks = [task for task in read_jsonl(task_root / "tasks.jsonl") if str(task["sample_id"]) not in completed_ids(responses_path)]
+    if args.include_ids:
+        included = {str(row["sample_id"]) for row in read_jsonl(args.include_ids)}
+        tasks = [task for task in tasks if str(task["sample_id"]) in included]
     if args.limit is not None:
         tasks = tasks[: args.limit]
     schema = json.loads((task_root / "response_schema.json").read_text(encoding="utf-8"))

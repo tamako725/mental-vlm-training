@@ -15,7 +15,7 @@
 | CUDA / PyTorch | 12.8 / 2.8.0+cu128 |
 | transformers | 4.57.1 |
 | 基础模型 | `/root/autodl-tmp/models/Qwen/Qwen3-VL-8B-Instruct` |
-| 当前最佳 adapter | `outputs/qwen3vl_mental_lora_v0.3/final_adapter` |
+| 当前最佳 adapter | `outputs/qwen3vl_mental_lora_v0.4/final_adapter` |
 
 ## 已完成工作
 
@@ -129,3 +129,151 @@
 
 - 未提交到 Git 的内容：`configs/api_key.yaml`（含 API key）、`data/`、`outputs/`、模型权重。
 - 当前分支：`main`，最新 commit `2b0e396`。
+
+---
+
+## 下午/晚间追加：数据扩充与 v0.4 训练
+
+### 1. 完成两位新博主的数据扩充
+
+- 新增博主：
+  - `xiguaba`（西瓜爸很忙）：56 条；
+  - `yitong`（一筒的饲养员）：56 条。
+- 所有片段均经过实际视频切片观看、连续性检查和音视频完整性检查。
+- 新增 112 条全部通过音视频与时长检查。
+- 新增标注由 Codex 独立完成，不调用其他 LLM 生成标签。
+- 初版“所有人物”标注因人物目标漂移被否决并仅作为审计材料保留。
+- 最终新增版本采用“主要出镜成人照护者”目标：
+  - 112 个样本；
+  - 114 个人物预测；
+  - 109 条自动通过；
+  - 3 条因面部/可见度较弱进入人工复核。
+- 合并数据版本：`data/generated/real_interaction_300_v0.5`
+  - 总样本 300；
+  - 自动通过 288；
+  - 待人工复核 12；
+  - 人物预测 329。
+
+### 2. 构建防泄漏训练划分
+
+- 保留 v0.1 的旧 train/val/test 划分不变，以维持和 v0.3 的可比性。
+- 新数据按 `creator_id + source_bvid` 分组划分，禁止同一原视频的不同切片跨集合。
+- 训练数据目录：`data/training/qwen3vl_v0.4`
+- 最终划分：
+  - train：233（旧 143 + 新 90）；
+  - val：27（旧 17 + 新 10）；
+  - test：28（旧 19 + 新 9）。
+- 12 条待复核样本未进入训练。
+- 旧数据保留“所有可观察人类”提示，新数据使用“主要成人照护者”提示；这一双目标体系后来被确认是潜在口径漂移来源。
+
+### 3. 完成 Qwen3-VL v0.4 QLoRA 训练
+
+- 配置：
+  - QLoRA 4-bit；
+  - LoRA r=16，alpha=32，dropout=0.05；
+  - language attention q/k/v/o；
+  - batch size=1，gradient accumulation=8；
+  - learning rate=1e-4；
+  - 3 epochs，共 90 optimizer steps。
+- 训练稳定，无 OOM、坏视频或数据路径错误。
+- 峰值显存约 22 GB。
+- 验证损失：
+  - epoch 1：1.1932；
+  - epoch 2：1.0600；
+  - epoch 3：1.0372。
+- 最终 adapter：`outputs/qwen3vl_mental_lora_v0.4/final_adapter`
+
+### 4. v0.4 评估结果
+
+#### 固定旧测试集（19 条，与 v0.3 可直接比较）
+
+| 指标 | v0.3 constrained | v0.4 constrained |
+|---|---:|---:|
+| JSON / Schema 合规率 | 100% | 100% |
+| 人物数量匹配率 | 100% | 100% |
+| current energy | 78.9% | **84.2%** |
+| desired energy | 68.4% | **73.7%** |
+
+固定测试集 BGE 各字段约 0.662-0.791；LLM judge 各字段约 2.89-3.70。旧分布能力有所提升，但未达到 Energy 90%、LLM 4.2、BGE 0.9 的目标。
+
+#### 扩展测试集（28 条）
+
+- JSON / Schema / 人物数量匹配率：100%；
+- current energy：64.3%；
+- desired energy：57.1%；
+- LLM judge：约 2.96-3.54；
+- BGE：约 0.68-0.80。
+
+新增 9 条测试样本：
+
+- `xiguaba`：current 40%，desired 20%；
+- `yitong`：current 0%，desired 25%。
+
+这说明 v0.4 在旧分布上进步，但对新增博主/新原视频的泛化不足。
+
+### 5. 修复评估器 BGE 缺陷
+
+- 发现人物级 BGE 字段此前错误地把整条 prediction 传给 person-level extractor，导致人物字段出现 `null`。
+- 已修复为：
+  - scene summary 按 record 计算；
+  - 其余字段按匹配后的 person 计算；
+  - 多人物样本先做样本内平均。
+- 新增 `tools/recompute_evaluation_semantics.py`，可复用已有预测重算 BGE，并重试失败的 LLM judge 项，无需重复视频推理。
+- LLM judge API 偶尔返回截断 JSON；持续失败项保留为缺失，不伪造分数。
+
+### 6. Energy 泛化诊断
+
+- 新增验证集 10 条：
+  - current energy 70%；
+  - desired energy 70%；
+  - `yitong` 4/4 全对；
+  - `xiguaba` current/desired 均为 50%。
+- 新增测试集失败并非统一预测成 medium：
+  - `xiguaba` 常见 high→medium、medium→low，整体偏保守；
+  - `yitong` 同时出现 medium→high、medium→low、low→medium，表现为场景域偏移/边界不稳定。
+- 新数据训练标签约 65%-70% 为 medium，low/high 边界样本较少。
+- 完整报告：`outputs/energy_generalization_v0.4.json`
+
+### 7. 检查新增标签是否把动作当心理状态
+
+- 对新增 112 条与旧数据进行了字段级规则审计和重点错例复核。
+- 结论：
+  - `desired_self_state` 主要描述放松、安心、被理解、有照护把握等内部状态；
+  - `desired_interaction_state` 主要描述安全、亲密、相互回应等关系结果；
+  - 未发现普遍把“抱、摸、走过去”等物理动作直接作为心理目标；
+  - communication intent 中的动作通常是表达手段，核心仍是安抚、求助、保护或建立联系。
+- 真正可疑的是 Energy 标准在三种概念间摇摆：
+  1. 身体活动量；
+  2. 情绪强度；
+  3. 心理唤醒/投入程度。
+- 因此当前更准确的判断是：新增文本心理标签总体合格，但 Energy 的心理尺度可能受到动作幅度影响，与旧数据存在标注口径漂移。
+- 审计报告：`outputs/psychological_vs_action_audit.json`
+
+## 明日明确接续点
+
+1. 暂不直接训练 v0.5。
+2. 先制定统一 Energy rubric，明确 Energy 表示心理唤醒水平而非动作量：
+   - low：困倦、退缩、深度放松等低唤醒；
+   - medium：稳定投入、正常交流与可调节照护；
+   - high：明显兴奋、紧迫、激烈焦虑或高度动员；
+   - 仅有动作证据而心理唤醒不可辨时使用 unknown。
+3. 对旧、新数据抽样盲复标，验证标注尺度漂移；必要时只统一复标 300 条的 current/desired energy，不重做所有文本字段。
+4. 统一 `target_agent` 任务定义，避免旧数据“所有人物”和新数据“主要成人照护者”并存。
+5. 完成标签校准后再构建 v0.5：
+   - Energy 分层/加权采样；
+   - LoRA 扩展到 language attention + MLP；
+   - r=16、3 epochs；
+   - 只用新增验证集选 checkpoint，保留测试集不参与调参。
+
+## 本轮新增重要文件
+
+- `tools/build_qwen3vl_expanded_training_data.py`
+- `tools/select_qwen3vl_conversations.py`
+- `tools/analyze_energy_generalization.py`
+- `tools/audit_psychological_vs_action_labels.py`
+- `tools/recompute_evaluation_semantics.py`
+- `data/training/qwen3vl_v0.4/`
+- `outputs/qwen3vl_mental_lora_v0.4/`
+- `outputs/eval_adapter_test_v0.4_constrained_fixed/`
+- `outputs/eval_adapter_test_v0.4_constrained_expanded/`
+- `outputs/eval_adapter_val_expansion_v0.4_diagnostic/`

@@ -1,0 +1,15 @@
+{
+  "schema_version": "audio_review_policy.v0.1",
+  "policies": {
+    "xiguaba": {
+      "audio_profile": "original_speech_with_possible_bgm_and_sound_effects",
+      "speech_priority": "conditional",
+      "processing_note": "优先采用与人物口型、动作和现场互动一致的可辨语音；后期字幕、配乐与音效只能作为弱证据。"
+    },
+    "yitong": {
+      "audio_profile": "original_speech_with_possible_bgm_and_sound_effects",
+      "speech_priority": "conditional",
+      "processing_note": "优先采用与人物口型、动作和现场互动一致的可辨语音；后期字幕、配乐与音效只能作为弱证据。"
+    }
+  }
+}

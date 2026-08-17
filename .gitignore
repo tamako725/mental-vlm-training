@@ -6,6 +6,7 @@
 *.key
 credentials*.json
 secrets*.json
+configs/api_key.yaml
 
 # Python and environments
 __pycache__/
@@ -44,6 +45,10 @@ data/real_interaction_clips/
 data/generated/
 data/hf_dataset/
 data/training/
+data/candidates/
+data/discovery/
+data/reviews/
+data/sources/
 data/**/*.mp4
 data/**/*.mkv
 data/**/*.mov
@@ -52,6 +57,10 @@ data/**/*.wav
 data/**/*.flac
 data/**/*.jsonl
 !data/examples/*.jsonl
+
+# Local review artifacts and conversation exports
+*.tmp.jpg
+conversation-*.txt
 
 # IDE and OS
 .vscode/

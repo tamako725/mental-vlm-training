@@ -15,6 +15,8 @@ CREATORS = {
     "tico": {"uid": "478406692", "name": "Tico舔一口v"},
     "mengxiaoxi": {"uid": "625662374", "name": "萌小希的喵和汪"},
     "xiaoxiaoke": {"uid": "3537113089837303", "name": "小小可的快乐生活"},
+    "xiguaba": {"uid": "358751284", "name": "西瓜爸很忙"},
+    "yitong": {"uid": "481631251", "name": "一筒的饲养员"},
 }
 
 

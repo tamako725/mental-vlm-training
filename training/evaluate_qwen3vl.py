@@ -332,14 +332,29 @@ def compute_bge_similarities(
         ref_texts: list[str] = []
         field_names: list[str] = []
 
-        for field_name, extractor in BGE_SIMILARITY_FIELDS:
-            pred_text, ref_text = extractor(parsed, reference)
-            pred_text = str(pred_text or "").strip()
-            ref_text = str(ref_text or "").strip()
-            if pred_text and ref_text:
-                pred_texts.append(pred_text)
-                ref_texts.append(ref_text)
-                field_names.append(field_name)
+        # scene_summary is record-level; remaining fields are person-level.
+        scene_field, scene_extractor = BGE_SIMILARITY_FIELDS[0]
+        pred_text, ref_text = scene_extractor(parsed, reference)
+        pred_text = str(pred_text or "").strip()
+        ref_text = str(ref_text or "").strip()
+        if pred_text and ref_text:
+            pred_texts.append(pred_text)
+            ref_texts.append(ref_text)
+            field_names.append(scene_field)
+
+        for pred_person, ref_person in zip(
+            parsed.get("people", []), reference.get("people", [])
+        ):
+            if pred_person.get("track_id") != ref_person.get("track_id"):
+                continue
+            for field_name, extractor in BGE_SIMILARITY_FIELDS[1:]:
+                pred_text, ref_text = extractor(pred_person, ref_person)
+                pred_text = str(pred_text or "").strip()
+                ref_text = str(ref_text or "").strip()
+                if pred_text and ref_text:
+                    pred_texts.append(pred_text)
+                    ref_texts.append(ref_text)
+                    field_names.append(field_name)
 
         if not pred_texts:
             pred["bge_similarities"] = {}
@@ -348,11 +363,13 @@ def compute_bge_similarities(
         pred_emb = model.encode(pred_texts, normalize_embeddings=True)
         ref_emb = model.encode(ref_texts, normalize_embeddings=True)
 
-        similarities = {}
+        similarity_lists: dict[str, list[float]] = {}
         for field_name, p_emb, r_emb in zip(field_names, pred_emb, ref_emb):
             sim = float((p_emb @ r_emb) / (np.linalg.norm(p_emb) * np.linalg.norm(r_emb)))
-            similarities[field_name] = sim
-        pred["bge_similarities"] = similarities
+            similarity_lists.setdefault(field_name, []).append(sim)
+        pred["bge_similarities"] = {
+            name: sum(values) / len(values) for name, values in similarity_lists.items()
+        }
 
 
 def aggregate_bge_scores(predictions: list[dict[str, Any]]) -> dict[str, Any]:

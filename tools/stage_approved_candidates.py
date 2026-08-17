@@ -45,10 +45,11 @@ def main() -> None:
     candidates = {str(row["candidate_id"]): row for row in read_jsonl(args.candidates)}
     decisions = json.loads(args.decisions.read_text(encoding="utf-8"))
     audit = {str(row["candidate_id"]): row for row in read_jsonl(args.continuity_audit)}
+    accepted_continuity_statuses = {"passed_automatic_check", "passed_manual_review"}
     selected = [
         candidate_id
         for candidate_id in decisions.get("approved_candidate_ids", [])
-        if audit.get(str(candidate_id), {}).get("continuity_status") == "passed_automatic_check"
+        if audit.get(str(candidate_id), {}).get("continuity_status") in accepted_continuity_statuses
     ]
     args.output_dir.mkdir(parents=True, exist_ok=True)
     staging_rows: list[dict[str, Any]] = []

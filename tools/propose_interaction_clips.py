@@ -36,6 +36,8 @@ def source_id(path: Path) -> str:
 
 def used_intervals(manifest_path: Path) -> dict[str, list[tuple[float, float]]]:
     intervals: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    if not manifest_path.is_file():
+        return intervals
     for row in read_jsonl(manifest_path):
         bvid = str(row.get("bvid") or "")
         if bvid:
@@ -49,7 +51,9 @@ def overlaps(start: float, end: float, intervals: list[tuple[float, float]], mar
     return any(start < existing_end + margin and end > existing_start - margin for existing_start, existing_end in intervals)
 
 
-def visible_faces(face_detector: cv2.CascadeClassifier, frame: Any) -> list[dict[str, float]]:
+def visible_faces(face_detector: Any | None, frame: Any) -> list[dict[str, float]]:
+    if face_detector is None:
+        return []
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     boxes = face_detector.detectMultiScale(
         gray,
@@ -83,9 +87,10 @@ def face_matches_person(face: dict[str, float], person: dict[str, float]) -> boo
 
 def detect_hit(
     model: YOLO,
-    face_detector: cv2.CascadeClassifier,
+    face_detector: Any | None,
     frame: Any,
     confidence: float,
+    interaction_type: str,
 ) -> tuple[bool, dict[str, Any]]:
     height, width = frame.shape[:2]
     frame_area = float(height * width)
@@ -114,7 +119,11 @@ def detect_hit(
             animals.append(item)
     faces = visible_faces(face_detector, frame)
     matched_faces = [face for face in faces if any(face_matches_person(face, person) for person in people)]
-    return bool(people and animals and matched_faces), {
+    if interaction_type == "child":
+        hit = bool(len(people) >= 2 and (matched_faces or face_detector is None) or len(faces) >= 2)
+    else:
+        hit = bool(people and animals and matched_faces)
+    return hit, {
         "people": people,
         "animals": animals,
         "visible_faces": matched_faces,
@@ -211,6 +220,7 @@ def main() -> None:
     parser.add_argument("--max-duration", type=float, default=20.0)
     parser.add_argument("--padding", type=float, default=2.0)
     parser.add_argument("--confidence", type=float, default=0.25)
+    parser.add_argument("--interaction-type", choices=("pet", "child"), default="pet")
     parser.add_argument("--max-per-source", type=int, default=5)
     parser.add_argument("--limit-sources", type=int)
     args = parser.parse_args()
@@ -240,10 +250,12 @@ def main() -> None:
     candidates_path = args.output_dir / "candidates.jsonl"
     existing = used_intervals(args.manifest)
     model = YOLO(str(args.model))
-    cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
-    face_detector = cv2.CascadeClassifier(str(cascade_path))
-    if face_detector.empty():
-        raise SystemExit(f"OpenCV face detector could not be loaded: {cascade_path}")
+    face_detector = None
+    if hasattr(cv2, "CascadeClassifier") and hasattr(cv2, "data"):
+        cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+        face_detector = cv2.CascadeClassifier(str(cascade_path))
+        if face_detector.empty():
+            face_detector = None
     candidates: list[dict[str, Any]] = []
 
     for video_index, video in enumerate(videos, 1):
@@ -260,7 +272,13 @@ def main() -> None:
             frame = read_frame(capture, stamp)
             if frame is None:
                 continue
-            hit, details = detect_hit(model, face_detector, frame, args.confidence)
+            hit, details = detect_hit(
+                model,
+                face_detector,
+                frame,
+                args.confidence,
+                args.interaction_type,
+            )
             if hit:
                 hit_times.append(round(stamp, 2))
                 evidence[round(stamp, 2)] = details
@@ -292,6 +310,7 @@ def main() -> None:
                     "source_url": metadata.get("webpage_url") or f"https://www.bilibili.com/video/{bvid}",
                     "source_title": metadata.get("title") or "",
                     "source_duration_sec": round(duration, 2),
+                    "interaction_type": args.interaction_type,
                     "proposed_start_sec": start,
                     "proposed_end_sec": end,
                     "proposed_duration_sec": round(end - start, 2),
